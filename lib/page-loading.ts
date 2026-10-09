@@ -6,6 +6,10 @@ export interface PageSnapshot {
   hasBody: boolean;
   text: string;
   answerCount: number;
+  /** Stable DOM turn identities, independent of mutable answer text/sections. */
+  turnId?: string;
+  turnIds?: string[];
+  turnCount?: number;
   busy: boolean;
   busyText: string;
   issue: { kind: string; detail: string; code?: string } | null;
@@ -47,9 +51,17 @@ function inspectDocument(selectors: string[]): PageSnapshot {
     answers = Array.from(document.querySelectorAll(selector)).filter(visible);
     if (answers.length) break;
   }
+  const turnRoots = Array.from(document.querySelectorAll('[data-xid="aim-mars-turn-root"]')).filter(visible);
+  const state = (globalThis as any).__piAimodeTurnIdentity ||= { nodes: new WeakMap(), next: 0, nonce: [...crypto.getRandomValues(new Uint32Array(4))].join('-') };
+  const identity = (node: Element) => {
+    let id = state.nodes.get(node);
+    if (!id) { id = `${state.nonce}:${++state.next}`; state.nodes.set(node, id); }
+    return id;
+  };
+  const turnIds = turnRoots.map(identity);
   const answer = answers.at(-1) || null;
   const turn = answer?.closest('[data-xid="aim-mars-turn-root"]') ||
-    Array.from(document.querySelectorAll('[data-xid="aim-mars-turn-root"]')).filter(visible).at(-1);
+    turnRoots.at(-1);
   const main = document.querySelector('main, [role="main"], article') || document.body;
   const scope = selectors.length ? (turn || main) : main;
   const controls = Array.from(document.querySelectorAll('button, [role="button"]')).filter(visible);
@@ -121,7 +133,10 @@ function inspectDocument(selectors: string[]): PageSnapshot {
     url: location.href,
     readyState: document.readyState,
     hasBody: Boolean(document.body),
-    text: selectors.length ? textOf(answer) : textOf(document.body),
+    text: selectors.length ? answers.filter(el => el.closest('[data-xid="aim-mars-turn-root"]') === turn).map(textOf).join('\n\n').trim() : textOf(document.body),
+    turnId: turn ? identity(turn) : undefined,
+    turnIds,
+    turnCount: turnRoots.length,
     answerCount: answers.length,
     busy: Boolean(stop || busyNodes.length || placeholder),
     busyText: busyNodes.map(labelOf).filter(Boolean).join(' ').slice(0, 300) || (placeholder ? mainText : ''),
@@ -129,9 +144,20 @@ function inspectDocument(selectors: string[]): PageSnapshot {
   };
 }
 
+/** A changed old answer or extra section in the same turn is never a follow-up. */
+export function isNewResponseTurn(snapshot: Pick<PageSnapshot, 'turnId' | 'turnIds' | 'turnCount'>,
+  previous: Pick<PageSnapshot, 'turnId' | 'turnIds' | 'turnCount'>): boolean {
+  const oldIds = previous.turnIds || (previous.turnId ? [previous.turnId] : []);
+  const newIds = snapshot.turnIds || [];
+  return Boolean(snapshot.turnId && oldIds.length && !oldIds.includes(snapshot.turnId) &&
+    (snapshot.turnCount || 0) > (previous.turnCount || oldIds.length) && oldIds.every(id => newIds.includes(id)));
+}
+
 /** Bound a CDP command and release both the timer and abort listener on every path. */
-async function bounded<T>(promise: Promise<T>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
-  signal?.throwIfAborted();
+export async function bounded<T>(promise: Promise<T>, timeoutMs: number, signal?: AbortSignal): Promise<T> {
+  // Callers may already have created a CDP promise when cancellation arrives.
+  // Observe its eventual rejection even when we return the abort immediately.
+  if (signal?.aborted) { void promise.catch(() => {}); signal.throwIfAborted(); }
   let timer: ReturnType<typeof setTimeout> | undefined;
   let abort: (() => void) | undefined;
   try {
@@ -270,7 +296,7 @@ export interface ContentWaitOptions {
   stableMs: number;
   pollIntervalMs: number;
   minAnswerLength?: number;
-  previousAnswer?: { text: string; answerCount: number };
+  previousAnswer?: { text: string; answerCount: number; turnId?: string; turnIds?: string[]; turnCount?: number };
   signal?: AbortSignal;
   onProgress?: (phase: string, detail?: string) => void;
 }
@@ -303,7 +329,7 @@ export async function waitForContent(monitor: PageMonitor, options: ContentWaitO
     }
     const now = Date.now();
     const previous = options.previousAnswer;
-    const isNewAnswer = !previous || snapshot.answerCount > previous.answerCount || snapshot.text !== previous.text;
+    const isNewAnswer = !previous || isNewResponseTurn(snapshot, previous);
     const text = isNewAnswer ? snapshot.text : '';
     const changed = text !== lastText;
     if (changed) {
@@ -350,7 +376,7 @@ export async function waitForContent(monitor: PageMonitor, options: ContentWaitO
     await delay(options.pollIntervalMs, undefined, { signal: options.signal });
   }
   // Do not misrepresent the previous turn as a partial follow-up.
-  if (snapshot && options.previousAnswer && snapshot.answerCount <= options.previousAnswer.answerCount && snapshot.text === options.previousAnswer.text) {
+  if (snapshot && options.previousAnswer && !isNewResponseTurn(snapshot, options.previousAnswer)) {
     snapshot = { ...snapshot, text: '' };
   }
   throw new PageWaitTimeout(

@@ -102,13 +102,49 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+export const EXTRACT_MAX_OUTPUT_CHARS = 50_000;
+
+/** Validate before fetching a page, and again before scanning its contents.
+ * Limits and offsets use JavaScript UTF-16 code units. The two extra units per
+ * match reserve room to retain complete surrogate pairs at both window edges.
+ */
+export function validateExtractLimits(query: string, contextChars: number, maxMatches: number): void {
+  if (typeof query !== 'string' || !query.length) {
+    throw new TypeError('extract query must be a nonempty string');
+  }
+  if (!Number.isInteger(contextChars) || contextChars < 0 || contextChars > 10_000) {
+    throw new RangeError('contextChars must be an integer from 0 to 10000');
+  }
+  if (!Number.isInteger(maxMatches) || maxMatches < 1 || maxMatches > 20) {
+    throw new RangeError('maxMatches must be an integer from 1 to 20');
+  }
+  if (maxMatches * (query.length + 2 * contextChars + 2) > EXTRACT_MAX_OUTPUT_CHARS) {
+    throw new RangeError('extract query and context limits exceed the 50000-character combined output budget; reduce contextChars or maxMatches');
+  }
+}
+
+function completeCharacterStart(text: string, offset: number): number {
+  return offset > 0 && offset < text.length &&
+    text.charCodeAt(offset) >= 0xdc00 && text.charCodeAt(offset) <= 0xdfff &&
+    text.charCodeAt(offset - 1) >= 0xd800 && text.charCodeAt(offset - 1) <= 0xdbff
+    ? offset - 1 : offset;
+}
+
+function completeCharacterEnd(text: string, offset: number): number {
+  return offset > 0 && offset < text.length &&
+    text.charCodeAt(offset - 1) >= 0xd800 && text.charCodeAt(offset - 1) <= 0xdbff &&
+    text.charCodeAt(offset) >= 0xdc00 && text.charCodeAt(offset) <= 0xdfff
+    ? offset + 1 : offset;
+}
+
 export function extractWindows(
   text: string,
   query: string,
   contextChars: number,
   maxMatches: number
 ): SnippetWindow[] {
-  if (!text || !query) return [];
+  validateExtractLimits(query, contextChars, maxMatches);
+  if (!text) return [];
 
   const escaped = escapeRegExp(query);
   let re: RegExp;
@@ -135,8 +171,8 @@ export function extractWindows(
   const windows: SnippetWindow[] = [];
   let prevEnd = -1;
   for (let i = 0; i < matches.length; i += 1) {
-    const start = Math.max(0, matches[i].start - contextChars);
-    const end = Math.min(text.length, matches[i].end + contextChars);
+    const start = completeCharacterStart(text, Math.max(0, matches[i].start - contextChars));
+    const end = completeCharacterEnd(text, Math.min(text.length, matches[i].end + contextChars));
     if (start <= prevEnd) {
       const prev = windows[windows.length - 1];
       prev.end = end;

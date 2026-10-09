@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "history_kind": "logical reconstruction from one archived source snapshot",
+  "repository_created": "2026-10-09",
+  "source_snapshot_date": "2026-09-13",
+  "archive_name": "web-tools.tar.gz",
+  "archive_sha256": "8cfb47b761a4d710f469dfc4622e6d6932bb42a4c8611b96199eb6501913fcdd",
+  "archive_hash_verified_against_runtime_provenance": true,
+  "complete_archived_source_commit": "59ac46687130b15a916e998a45e60808451d9ec6",
+  "files": {
+    "index.ts": {
+      "sha256": "128daa42548afc5f4a9e6cf248b8cda3efe6f6b396bfb8b59bdc56a4246be2c3",
+      "bytes": 10597
+    },
+    "lib/aimode.ts": {
+      "sha256": "7ec9e535538f69b87f3c9ab1ccd07feb616e433b0b3aa7d1e2c8ccf822b6e2cb",
+      "bytes": 44491
+    },
+    "lib/markdown.ts": {
+      "sha256": "66ca80cd80b76bc2c97b67b80cb13d3beaa31e4c82b919d088529cda63f059b9",
+      "bytes": 17077
+    },
+    "lib/page-loading.ts": {
+      "sha256": "71eb52d42b0bb6e795610684039bdf6c19a875f931447e137c5814d92ff09ab5",
+      "bytes": 17884
+    },
+    "lib/webpage.ts": {
+      "sha256": "721924bb63732ef6fcbc9b6afe8bd7420923024b858c65ea5ba902c1fbe7b739",
+      "bytes": 5408
+    },
+    "package-lock.json": {
+      "sha256": "b9a17ab07db66291506ef3654b23d126c7d0b925233b1ba33ed5453261414f7f",
+      "bytes": 31196
+    },
+    "package.json": {
+      "sha256": "5dfa319cb8657c2b32cadc6fdef868e03b29584310a9e348c342ff2bb3613bc0",
+      "bytes": 471
+    }
+  },
+  "reconstruction_only_files": [
+    ".gitignore",
+    "README.md"
+  ],
+  "core_stage_descriptor": "Pi extension registration omitted until the second logical commit",
+  "unrecovered_earlier_files": [
+    "README.md",
+    "bin/ai-mode-search.ts",
+    "test/"
+  ]
+}

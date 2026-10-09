@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "scope": "Web retrieval; synthetic browser and installed Pi SDK coverage",
+  "requirements": [
+    {
+      "id": "SEARCH-CONTINUITY",
+      "contract": "Completed searches retain owned handles for later follow-ups; query starts a new conversation",
+      "tests": [
+        "page-loading.test.ts",
+        "tool-contract.test.ts"
+      ]
+    },
+    {
+      "id": "SEARCH-COMPOSER",
+      "contract": "Only a visible, unambiguous follow-up composer and its scoped submit control may submit a continuation",
+      "tests": [
+        "page-loading.test.ts"
+      ]
+    },
+    {
+      "id": "SEARCH-NEW-TURN",
+      "contract": "Old answer mutation or appended old sections cannot certify a new response turn",
+      "tests": [
+        "page-loading.test.ts"
+      ]
+    },
+    {
+      "id": "SEARCH-VISIBLE-ANSWER",
+      "contract": "Extract the verified visible turn and exclude hidden stale response markup",
+      "tests": [
+        "page-loading.test.ts"
+      ]
+    },
+    {
+      "id": "SEARCH-TURN-SOURCES",
+      "contract": "Each verified answer uses only its own source controls and owned citation panel",
+      "tests": [
+        "page-loading.test.ts"
+      ]
+    },
+    {
+      "id": "SEARCH-OWNER-CONCURRENCY",
+      "contract": "Concurrent same-query calls have distinct owned tabs; foreign and busy handle errors must not close the owner's tab",
+      "tests": [
+        "page-loading.test.ts",
+        "tool-contract.test.ts"
+      ]
+    },
+    {
+      "id": "SEARCH-LOST-HANDLE",
+      "contract": "Missing tabs and expired handles produce explicit errors rather than navigating a replacement search",
+      "tests": [
+        "page-loading.test.ts"
+      ]
+    },
+    {
+      "id": "SEARCH-CANCEL",
+      "contract": "Cancellation stops browser evaluation/source extraction and releases owned resources and remote admission slots",
+      "tests": [
+        "page-loading.test.ts"
+      ]
+    },
+    {
+      "id": "SEARCH-REMOTE-OUTPUT",
+      "contract": "Remote transport never silently trims an answer and reports completion; Pi truncation is labelled with secure full output",
+      "tests": [
+        "output-files.test.ts"
+      ]
+    },
+    {
+      "id": "SEARCH-UTF8",
+      "contract": "Query and follow-up byte limits remain valid under UTF-8 relay serialization",
+      "tests": [
+        "tool-contract.test.ts",
+        "cli-contract.test.ts"
+      ]
+    },
+    {
+      "id": "EXTRACT-BOUNDS",
+      "contract": "Validate integer and aggregate extraction limits before network work and preserve complete Unicode characters",
+      "tests": [
+        "webpage.test.ts",
+        "cli-contract.test.ts",
+        "tool-contract.test.ts"
+      ]
+    },
+    {
+      "id": "WEB-OUTPUT-FILES",
+      "contract": "Private unpredictable output files never follow predictable-path symlinks or caller-controlled path components",
+      "tests": [
+        "output-files.test.ts",
+        "tool-contract.test.ts"
+      ]
+    }
+  ]
+}

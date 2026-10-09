@@ -20,15 +20,12 @@ import {
   DEFAULT_MAX_LINES,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { writeFile } from "node:fs/promises";
-import { runAimodeQuery, fetchPageHtml } from "./lib/aimode.ts";
-import { extractMainContent, extractWindows } from "./lib/webpage.ts";
+import { runAimodeQuery, fetchPageHtml, disposeAimodeConversations } from "./lib/aimode.ts";
+import { extractMainContent, extractWindows, validateExtractLimits } from "./lib/webpage.ts";
+import { saveFullOutput } from "./lib/output-files.ts";
+import { searchOwnerId, validateSearchRequest, type SearchRequest } from "./lib/tool-contract.ts";
 
-export type SearchToolInput = {
-  query: string;
-};
+export type SearchToolInput = SearchRequest;
 
 export type FetchToolInput = {
   url: string;
@@ -59,45 +56,47 @@ export default function (pi: ExtensionAPI) {
       pi.setActiveTools([...active, ...toAdd]);
     }
   });
+  pi.on("session_shutdown", async (_event, ctx) => {
+    await disposeAimodeConversations(searchOwnerId(ctx));
+  });
 
   pi.registerTool({
     name: "search",
     label: "Search",
     description:
-      "Search Google AI mode (Google Search AI) with a query and return the full AI mode response as Markdown, including cited sources. Optionally ask a follow-up question in the same session (richer responses, no re-navigation). Runs against the logged-in chromium-chatbot browser profile; the browser is auto-launched if not running.",
+      "Search Google AI mode and return its answer and turn-specific sources. query starts a new Google conversation. The returned conversationId belongs to this Pi chat and can be used for later follow-ups, pending resumption, or explicit closure. Completed conversations remain available for 30 minutes of inactivity, subject to the 32-conversation limit.",
     promptSnippet: "Search Google AI mode and return the response",
     promptGuidelines: [
       "Use search when you need current web information, facts, news, or research that Google AI mode can answer.",
       "Write rich, directive queries (e.g. 'find insider comments, leaks, and prediction-market data that hint at X') — AI mode responds better to them than to bare questions.",
-      "To drill down, pass followUp to ask a second question in the same session instead of making a fresh search call.",
+      "To continue an earlier search, pass its returned conversationId and followUp, without query. query always starts a new conversation; query plus followUp asks two questions within that new call.",
       "The response includes a Sources section with URLs you can pass to fetch or extract to read the original pages.",
-      "If search returns pending, the answer is incomplete and its Chrome tab remains open. Repeat the same query and followUp to resume that tab; do not start a replacement search or present partial text as complete.",
+      "If status is pending, resume with conversationId alone. Do not repeat query or resubmit followUp, and do not present partial text as complete.",
+      "Missing, expired, closed, busy, or foreign conversation handles are explicit errors. Do not conceal lost continuity by starting another search. Close an unused conversation with conversationId and closeConversation:true.",
     ],
     parameters: Type.Object({
-      query: Type.String({
-        description: "The search query to send to Google AI mode",
-      }),
+      query: Type.Optional(Type.String({ description: "New search query, up to 8192 UTF-8 bytes. Omit when using conversationId." })),
       followUp: Type.Optional(
         Type.String({
           description:
-            "Optional follow-up question to ask in the same AI mode session after the first response (e.g. to dig for leaks or narrow the answer).",
+            "New question in the conversationId conversation, up to 4096 UTF-8 bytes. With query instead, asks a second question after that new search.",
         })
       ),
-    }),
-    async execute(toolCallId, params, signal, onUpdate, _ctx) {
-      const query = (params.query || "").trim();
-      if (!query) {
-        throw new Error("query is required");
-      }
-      const followUp = (params.followUp || "").trim() || undefined;
+      conversationId: Type.Optional(Type.String({ description: "Opaque conversationId returned by this tool in this Pi chat; never guess a handle." })),
+      closeConversation: Type.Optional(Type.Boolean({ description: "Close the owned conversation. Supply conversationId only, with no question." })),
+    }, { additionalProperties: false }),
+    async execute(toolCallId, params, signal, onUpdate, ctx) {
+      const request = validateSearchRequest(params);
+      const ownerId = searchOwnerId(ctx);
 
       onUpdate?.({
-        content: [{ type: "text", text: `Searching Google AI mode: ${query}` }],
+        content: [{ type: "text", text: request.closeConversation ? "Closing Google conversation" :
+          request.conversationId ? "Continuing Google conversation" : "Searching Google AI mode" }],
       });
 
       const result = await runAimodeQuery({
-        query,
-        followUp,
+        ...request,
+        ownerId,
         signal,
         onProgress: (phase, detail) => {
           onUpdate?.({
@@ -116,18 +115,26 @@ export default function (pi: ExtensionAPI) {
       });
 
       let output = truncation.content;
+      let fullOutputPath: string | undefined;
       if (truncation.truncated) {
-        const tempFile = join(tmpdir(), `search-${toolCallId}.md`);
-        await writeFile(tempFile, result.markdown, "utf8");
+        const tempFile = await saveFullOutput("search", result.markdown);
+        fullOutputPath = tempFile;
         output += `\n\n[Output truncated: ${truncation.outputLines} of ${truncation.totalLines} lines`;
         output += ` (${formatSize(truncation.outputBytes)} of ${formatSize(truncation.totalBytes)}).`;
         output += ` Full response saved to: ${tempFile}]`;
       }
+      output += `\n\n[Search ${result.status}; conversationId: ${result.conversationId}` +
+        `${result.turnId ? `; turnId: ${result.turnId}` : ""}]`;
 
       return {
         content: [{ type: "text", text: output }],
         details: {
-          query,
+          query: request.query,
+          conversationId: result.conversationId,
+          turnId: result.turnId,
+          previousTurnId: result.previousTurnId,
+          newTurnVerified: result.newTurnVerified,
+          cleanupConfirmed: result.cleanupConfirmed,
           status: result.status,
           tabId: result.tabId,
           pageUrl: result.pageUrl,
@@ -135,6 +142,8 @@ export default function (pi: ExtensionAPI) {
           followUp: result.followUpMarkdown ? true : undefined,
           sources: result.sources,
           elapsedMs: result.elapsedMs,
+          truncated: truncation.truncated,
+          fullOutputPath,
         },
       };
     },
@@ -188,9 +197,10 @@ export default function (pi: ExtensionAPI) {
       });
 
       let output = truncation.content;
+      let fullOutputPath: string | undefined;
       if (truncation.truncated) {
-        const tempFile = join(tmpdir(), `fetch-${toolCallId}.md`);
-        await writeFile(tempFile, fullText, "utf8");
+        const tempFile = await saveFullOutput("fetch", fullText);
+        fullOutputPath = tempFile;
         output += `\n\n[Output truncated: ${truncation.outputLines} of ${truncation.totalLines} lines`;
         output += ` (${formatSize(truncation.outputBytes)} of ${formatSize(truncation.totalBytes)}).`;
         output += ` Full content saved to: ${tempFile}]`;
@@ -204,6 +214,8 @@ export default function (pi: ExtensionAPI) {
           title: main.title,
           usedReadability: main.usedReadability,
           elapsedMs: page.elapsedMs,
+          truncated: truncation.truncated,
+          fullOutputPath,
         },
       };
     },
@@ -227,14 +239,14 @@ export default function (pi: ExtensionAPI) {
         description: "The keyword or phrase to find on the page",
       }),
       contextChars: Type.Optional(
-        Type.Number({
+        Type.Integer({ minimum: 0, maximum: 10000,
           description:
-            "Characters of context before and after each match (default 400)",
+            "Characters before and after each match (default 400, integer 0–10000); total requested snippet budget must fit 50000 characters.",
         })
       ),
       maxMatches: Type.Optional(
-        Type.Number({
-          description: "Maximum number of matches to return (default 5)",
+        Type.Integer({ minimum: 1, maximum: 20,
+          description: "Maximum matches (default 5, integer 1–20); large context/match combinations are rejected.",
         })
       ),
     }),
@@ -250,6 +262,7 @@ export default function (pi: ExtensionAPI) {
       const targetUrl = normalizeUrl(url);
       const contextChars = params.contextChars ?? 400;
       const maxMatches = params.maxMatches ?? 5;
+      validateExtractLimits(query, contextChars, maxMatches);
 
       onUpdate?.({
         content: [
@@ -290,9 +303,12 @@ export default function (pi: ExtensionAPI) {
         output += w.text.trim() + "\n\n";
       }
 
+      const truncation = truncateHead(output, { maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES });
+      const fullOutputPath = truncation.truncated ? await saveFullOutput("extract", output) : undefined;
       return {
-        content: [{ type: "text", text: output }],
-        details: { url: targetUrl, matches: windows.length },
+        content: [{ type: "text", text: truncation.content + (fullOutputPath ?
+          `\n\n[Output truncated. Full snippets saved to: ${fullOutputPath}]` : "") }],
+        details: { url: targetUrl, matches: windows.length, truncated: truncation.truncated, fullOutputPath },
       };
     },
   });
