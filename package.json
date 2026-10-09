@@ -1,0 +1,14 @@
+{
+  "name": "pi-search-tool",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Pi extension exposing a `search` tool backed by Google AI mode via the chromium-chatbot browser profile",
+  "dependencies": {
+    "chrome-remote-interface": "^0.33.0",
+    "turndown": "^7.2.0",
+    "@mozilla/readability": "^0.5.0",
+    "jsdom": "^24.0.0",
+    "chatbot": "file:../../Dev/chatbot"
+  }
+}

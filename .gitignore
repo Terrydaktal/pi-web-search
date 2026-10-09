@@ -1,0 +1,15 @@
+node_modules/
+.pi/
+.cache/
+coverage/
+dist/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+private/
+artifacts/
+captures/
+browser-profile/
