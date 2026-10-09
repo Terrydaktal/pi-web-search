@@ -24,7 +24,7 @@ even when the desktop session uses Wayland.
 
 Browser launching and process ownership are imported from
 `chatbot/lib/browser-launcher.js`, through the local dependency
-`file:../../Dev/chatbot`; they are not copied into this extension. The shared
+`file:../chatbot`; they are not copied into this extension. The shared
 launcher stops Chrome and its helpers on startup timeout, cancellation or caller
 termination, including SIGKILL before startup completes. Ready persistent
 browsers remain available across Pi sessions. Startup stderr is retained in
@@ -203,18 +203,18 @@ Google sign-in.
 
 Use a Node version that supports direct TypeScript execution (validated with
 Node 26.4.0). Dependency installation requires the existing chatbot project at
-`../../Dev/chatbot`, because `package.json` imports its shared browser launcher.
+`../chatbot`, because `package.json` imports its shared browser launcher.
 Run `npm ci` in this directory, then link the package into Pi's extensions directory:
 
 ```bash
-ln -s /home/lewis/tasks/searchtool ~/.pi/agent/extensions/searchtool
+ln -s /home/lewis/Dev/searchtool ~/.pi/agent/extensions/searchtool
 ```
 
 If your pi instance uses a redirected agent dir (`PI_CODING_AGENT_DIR`),
 link it there instead, or add the path to that dir's `settings.json`:
 
 ```json
-{ "extensions": ["/home/lewis/tasks/searchtool"] }
+{ "extensions": ["/home/lewis/Dev/searchtool"] }
 ```
 
 Then start Pi (or `/reload` in an existing session). The extension enables
@@ -283,7 +283,7 @@ The Opsec packaging check uses `OPSEC_SEARCH_GUEST` or the local Opsec guest
 source. Tests requiring an unavailable browser, SDK or Opsec source report a skip.
 
 `test/requirements.json` maps the repaired behavior to its regression files.
-The Opsec relay and service checks live in `../opsec/tests/search/`: run
+The Opsec relay and service checks live in `~/tasks/opsec/tests/search/`: run
 `node --test tests/search/test_service.mjs` and
 `uv run python -m unittest discover -s tests/search -p 'test_*.py'` there.
 These checks reproduce the audited failures with synthetic inputs, HTTP/socket
