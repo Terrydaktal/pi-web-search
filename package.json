@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Pi extension exposing a `search` tool backed by Google AI mode via the chromium-chatbot browser profile",
+  "description": "Pi extension exposing Google AI search, webpage fetching and snippet extraction via the chromium-chatbot browser profile",
   "pi": {
     "extensions": [
       "./index.ts"

@@ -1,26 +1,26 @@
 #!/usr/bin/env node
 /**
- * Standalone CLI for the web tools (search / fetch / extract).
+ * Standalone CLI for google_ai_search / fetch_webpage / extract_webpage_snippets.
  *
  * Usage:
- *   node bin/ai-mode-search.ts search --query "your question"
- *   node bin/ai-mode-search.ts fetch --url "https://example.com"
- *   node bin/ai-mode-search.ts extract --url "https://example.com" --query "keyword"
+ *   node bin/ai-mode-search.ts google_ai_search --query "your question"
+ *   node bin/ai-mode-search.ts fetch_webpage --url "https://example.com"
+ *   node bin/ai-mode-search.ts extract_webpage_snippets --url "https://example.com" --query "keyword"
  *
  * Common flags:
  *       --host <host>         Debug host (default: CHROME_REMOTE_DEBUGGING_HOST or 127.0.0.1)
  *       --port <port>         Debug port (default: CHROME_REMOTE_DEBUGGING_PORT or 9233)
- *       --timeout <ms>        Search inactivity / page wait (search: 180000; fetch/extract: 120000)
+ *       --timeout <ms>        Search inactivity / page wait (AI search: 180000; webpage tools: 120000)
  *       --no-launch           Do not auto-launch the browser if the port is closed
  *       --help                Show this help
  *
- * search flags:
+ * google_ai_search flags:
  *   -q, --query <text>        Search query (required)
  *       --follow-up <text>    Ask a follow-up question in the same session
  *       --no-sources          Skip the "### Sources" section
  *       --skip-login-check    Skip the signed-in check
  *
- * extract flags:
+ * extract_webpage_snippets flags:
  *       --query <text>        Keyword/phrase to find (required)
  *       --context <chars>     Context before/after each match (default 400)
  *       --max <n>             Max matches (default 5)
@@ -28,32 +28,34 @@
 
 import { runAimodeQuery, fetchPageHtml } from "../lib/aimode.ts";
 import { extractMainContent, extractWindows, validateExtractLimits } from "../lib/webpage.ts";
-import { validateSearchRequest } from "../lib/tool-contract.ts";
+import { canonicalWebToolName, validateSearchRequest } from "../lib/tool-contract.ts";
 import { randomUUID } from "node:crypto";
 
 function printUsage() {
-  console.log(`Standalone web tools (search / fetch / extract).
+  console.log(`Standalone web tools (google_ai_search / fetch_webpage / extract_webpage_snippets).
 
 Usage:
-  node bin/ai-mode-search.ts search --query "your question"
-  node bin/ai-mode-search.ts fetch --url "https://example.com"
-  node bin/ai-mode-search.ts extract --url "https://example.com" --query "keyword"
+  node bin/ai-mode-search.ts google_ai_search --query "your question"
+  node bin/ai-mode-search.ts fetch_webpage --url "https://example.com"
+  node bin/ai-mode-search.ts extract_webpage_snippets --url "https://example.com" --query "keyword"
+
+Compatibility aliases: search, fetch, extract.
 
 Common flags:
       --host <host>         Debug host (default: CHROME_REMOTE_DEBUGGING_HOST or 127.0.0.1)
       --port <port>         Debug port (default: CHROME_REMOTE_DEBUGGING_PORT or 9233)
-      --timeout <ms>        Search inactivity / page wait (search: 180000; fetch/extract: 120000)
+      --timeout <ms>        Search inactivity / page wait (AI search: 180000; webpage tools: 120000)
       --no-launch           Do not auto-launch the browser if the port is closed
       --help                Show this help
 
-search flags:
+google_ai_search flags:
   -q, --query <text>        Search query (required)
       --follow-up <text>    Ask a follow-up question in the same session
       --no-sources          Skip the "### Sources" section
       --skip-login-check    Skip the signed-in check
                            CLI conversations close on exit; use Pi for later follow-ups.
 
-extract flags:
+extract_webpage_snippets flags:
       --query <text>        Keyword/phrase to find (required)
       --context <chars>     Context before/after each match (default 400)
       --max <n>             Max matches (default 5)
@@ -84,7 +86,10 @@ function parseArgs(argv: string[]): Opts {
       case "search":
       case "fetch":
       case "extract":
-        if (!opts.command) opts.command = arg;
+      case "google_ai_search":
+      case "fetch_webpage":
+      case "extract_webpage_snippets":
+        if (!opts.command) opts.command = canonicalWebToolName(arg);
         break;
       case "-q":
       case "--query":
@@ -149,9 +154,9 @@ process.once("SIGINT", abort);
 process.once("SIGTERM", abort);
 
 try {
-  if (opts.command === "search") {
+  if (opts.command === "google_ai_search") {
     if (!opts.query) {
-      console.error("search requires --query");
+      console.error("google_ai_search requires --query");
       process.exit(1);
     }
     const ownerId = randomUUID();
@@ -179,9 +184,9 @@ try {
     process.exit(0);
   }
 
-  if (opts.command === "fetch") {
+  if (opts.command === "fetch_webpage") {
     if (!opts.url) {
-      console.error("fetch requires --url");
+      console.error("fetch_webpage requires --url");
       process.exit(1);
     }
     const targetUrl = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(opts.url)
@@ -204,13 +209,13 @@ try {
     process.exit(0);
   }
 
-  if (opts.command === "extract") {
+  if (opts.command === "extract_webpage_snippets") {
     if (!opts.url) {
-      console.error("extract requires --url");
+      console.error("extract_webpage_snippets requires --url");
       process.exit(1);
     }
     if (!opts.query) {
-      console.error("extract requires --query");
+      console.error("extract_webpage_snippets requires --query");
       process.exit(1);
     }
     const targetUrl = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(opts.url)

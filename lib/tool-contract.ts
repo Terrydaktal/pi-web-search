@@ -1,5 +1,17 @@
 import { createHash } from 'node:crypto';
 
+export const WEB_TOOL_NAMES = ['google_ai_search', 'fetch_webpage', 'extract_webpage_snippets'] as const;
+
+/** Translate restored tool selections without changing saved chat history. */
+export function canonicalWebToolName(name: string): string {
+  switch (name) {
+    case 'search': return 'google_ai_search';
+    case 'fetch': return 'fetch_webpage';
+    case 'extract': return 'extract_webpage_snippets';
+    default: return name;
+  }
+}
+
 export const MAX_SEARCH_QUERY_BYTES = 8192;
 export const MAX_SEARCH_FOLLOW_UP_BYTES = 4096;
 export const MAX_SEARCH_REQUEST_BYTES = 16384;

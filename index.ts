@@ -1,11 +1,11 @@
 /**
  * Pi extension: web tools backed by the chromium-chatbot browser profile.
  *
- * - `search`: sends a query to Google AI mode and returns the response as
+ * - `google_ai_search`: sends a query to Google AI mode and returns the response as
  *   Markdown, including cited sources.
- * - `fetch`: fetches a URL and returns the page's main content as Markdown
+ * - `fetch_webpage`: fetches a URL and returns the page's main content as Markdown
  *   (Readability + turndown; handles JavaScript-rendered pages).
- * - `extract`: fetches a URL and returns the sections around a keyword or
+ * - `extract_webpage_snippets`: fetches a URL and returns the sections around a keyword or
  *   phrase (snippeting).
  *
  * All tools run against the logged-in browser profile and auto-launch the
@@ -23,7 +23,7 @@ import { Type } from "typebox";
 import { runAimodeQuery, fetchPageHtml, disposeAimodeConversations } from "./lib/aimode.ts";
 import { extractMainContent, extractWindows, validateExtractLimits } from "./lib/webpage.ts";
 import { saveFullOutput } from "./lib/output-files.ts";
-import { searchOwnerId, validateSearchRequest, type SearchRequest } from "./lib/tool-contract.ts";
+import { canonicalWebToolName, WEB_TOOL_NAMES, searchOwnerId, validateSearchRequest, type SearchRequest } from "./lib/tool-contract.ts";
 
 export type SearchToolInput = SearchRequest;
 
@@ -38,8 +38,6 @@ export type ExtractToolInput = {
   maxMatches?: number;
 };
 
-const TOOL_NAMES = ["search", "fetch", "extract"];
-
 /** Normalize a user-supplied URL: add https:// when no scheme is present. */
 function normalizeUrl(raw: string): string {
   const url = raw.trim();
@@ -47,13 +45,12 @@ function normalizeUrl(raw: string): string {
 }
 
 export default function (pi: ExtensionAPI) {
-  // Custom tools are not active by default; enable all of them for every
-  // session so the model (e.g. Qwen) can call them.
-  pi.on("session_start", (event) => {
+  // Advertise canonical names, including when restoring old tool selections.
+  pi.on("session_start", () => {
     const active = pi.getActiveTools();
-    const toAdd = TOOL_NAMES.filter((name) => !active.includes(name));
-    if (toAdd.length > 0) {
-      pi.setActiveTools([...active, ...toAdd]);
+    const canonical = [...new Set([...active.map(canonicalWebToolName), ...WEB_TOOL_NAMES])];
+    if (canonical.length !== active.length || canonical.some((name, index) => name !== active[index])) {
+      pi.setActiveTools(canonical);
     }
   });
   pi.on("session_shutdown", async (_event, ctx) => {
@@ -61,16 +58,16 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerTool({
-    name: "search",
-    label: "Search",
+    name: "google_ai_search",
+    label: "Google AI Search",
     description:
       "Search Google AI mode and return its answer and turn-specific sources. query starts a new Google conversation. The returned conversationId belongs to this Pi chat and can be used for later follow-ups, pending resumption, or explicit closure. Completed conversations remain available for 30 minutes of inactivity, subject to the 32-conversation limit.",
     promptSnippet: "Search Google AI mode and return the response",
     promptGuidelines: [
-      "Use search when you need current web information, facts, news, or research that Google AI mode can answer.",
+      "Use google_ai_search when you need current web information, facts, news, or research that Google AI mode can answer.",
       "Write rich, directive queries (e.g. 'find insider comments, leaks, and prediction-market data that hint at X') — AI mode responds better to them than to bare questions.",
       "To continue an earlier search, pass its returned conversationId and followUp, without query. query always starts a new conversation; query plus followUp asks two questions within that new call.",
-      "The response includes a Sources section with URLs you can pass to fetch or extract to read the original pages.",
+      "The response includes a Sources section with URLs you can pass to fetch_webpage or extract_webpage_snippets to read the original pages.",
       "If status is pending, resume with conversationId alone. Do not repeat query or resubmit followUp, and do not present partial text as complete.",
       "Missing, expired, closed, busy, or foreign conversation handles are explicit errors. Do not conceal lost continuity by starting another search. Close an unused conversation with conversationId and closeConversation:true.",
     ],
@@ -123,7 +120,7 @@ export default function (pi: ExtensionAPI) {
         output += ` (${formatSize(truncation.outputBytes)} of ${formatSize(truncation.totalBytes)}).`;
         output += ` Full response saved to: ${tempFile}]`;
       }
-      output += `\n\n[Search ${result.status}; conversationId: ${result.conversationId}` +
+      output += `\n\n[Google AI search ${result.status}; conversationId: ${result.conversationId}` +
         `${result.turnId ? `; turnId: ${result.turnId}` : ""}]`;
 
       return {
@@ -150,14 +147,14 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerTool({
-    name: "fetch",
-    label: "Fetch",
+    name: "fetch_webpage",
+    label: "Fetch Webpage",
     description:
       "Fetch a web page and return its main content as Markdown. Uses the logged-in browser profile and handles JavaScript-rendered pages. Navigation chrome (nav, footers, sidebars) is stripped via Readability.",
     promptSnippet: "Fetch a web page's main content as Markdown",
     promptGuidelines: [
-      "Use fetch to read the full content of a specific URL, e.g. a source returned by search.",
-      "For long pages, consider extract to pull only the relevant part.",
+      "Use fetch_webpage to read the full content of a specific URL, e.g. a source returned by google_ai_search.",
+      "For long pages, consider extract_webpage_snippets to pull only the relevant part.",
     ],
     parameters: Type.Object({
       url: Type.String({
@@ -222,13 +219,13 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerTool({
-    name: "extract",
-    label: "Extract",
+    name: "extract_webpage_snippets",
+    label: "Extract Webpage Snippets",
     description:
       "Fetch a web page and return the sections around a keyword or phrase (snippeting). Useful for pulling the relevant part of a long page without reading the whole thing.",
     promptSnippet: "Extract the relevant part of a web page around a keyword",
     promptGuidelines: [
-      "Use extract to pull the part of a page that discusses a specific keyword or phrase.",
+      "Use extract_webpage_snippets to pull the part of a page that discusses a specific keyword or phrase.",
       "Increase contextChars for more surrounding text; increase maxMatches for more occurrences.",
     ],
     parameters: Type.Object({

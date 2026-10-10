@@ -3,6 +3,14 @@
   "scope": "Web retrieval; synthetic browser and installed Pi SDK coverage",
   "requirements": [
     {
+      "id": "WEB-TOOL-NAMES",
+      "contract": "Only canonical web tool names are registered; old names remain internal mappings and restored active selections migrate without rewriting saved history; CLI aliases are retained",
+      "tests": [
+        "tool-contract.test.ts",
+        "cli-contract.test.ts"
+      ]
+    },
+    {
       "id": "SEARCH-CONTINUITY",
       "contract": "Completed searches retain owned handles for later follow-ups; query starts a new conversation",
       "tests": [

@@ -10,12 +10,31 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import CDP from 'chrome-remote-interface';
 import {
-  searchOwnerId, validateSearchRequest, MAX_SEARCH_QUERY_BYTES, MAX_SEARCH_FOLLOW_UP_BYTES,
+  canonicalWebToolName, WEB_TOOL_NAMES, searchOwnerId, validateSearchRequest,
+  MAX_SEARCH_QUERY_BYTES, MAX_SEARCH_FOLLOW_UP_BYTES,
 } from '../lib/tool-contract.ts';
 
 const handle = 'synthetic_handle_0123456789';
 const context = (id = 'synthetic-session', file = '/synthetic/session.jsonl') => ({
   sessionManager: { getSessionId: () => id, getSessionFile: () => file },
+});
+
+const aliases = ['search', 'fetch', 'extract'];
+function assertWebToolRegistration(tools: Map<string, any>) {
+  assert.deepEqual(new Set(tools.keys()), new Set(WEB_TOOL_NAMES));
+  for (const name of WEB_TOOL_NAMES) {
+    const canonical = tools.get(name).definition;
+    assert(canonical.promptSnippet);
+    assert(canonical.promptGuidelines.length);
+  }
+  for (const alias of aliases) assert.equal(tools.has(alias), false, `${alias} is only an internal name mapping`);
+}
+
+test('web tool aliases translate to canonical names while other tool names stay intact', () => {
+  assert.deepEqual(aliases.map(canonicalWebToolName), WEB_TOOL_NAMES);
+  for (const name of [...WEB_TOOL_NAMES, 'read', 'bash', '__proto__']) {
+    assert.equal(canonicalWebToolName(name), name);
+  }
 });
 
 test('search ownership is stable across reconstructed contexts and module reloads', async () => {
@@ -80,6 +99,34 @@ test('search text limits count UTF-8 bytes rather than JavaScript characters', (
 });
 
 const sdk = process.env.PI_TEST_SDK || join(homedir(), '.local/share/qwen-r9700/pi/0.84.2/node_modules/@earendil-works/pi-coding-agent');
+test('session start advertises canonical web tools and migrates restored alias selections once', {
+  skip: !existsSync(sdk) && 'installed Pi SDK unavailable',
+}, async () => {
+  const { loadExtensions } = await import(pathToFileURL(join(sdk, 'dist/core/extensions/loader.js')).href);
+  const root = new URL('../', import.meta.url).pathname;
+  const loaded = await loadExtensions([join(root, 'index.ts')], root);
+  assert.deepEqual(loaded.errors, []);
+  const handlers = loaded.extensions[0].handlers.get('session_start');
+  assert.equal(handlers.length, 1);
+  for (const restored of [
+    ['read', 'bash'],
+    ['read', 'search', 'fetch', 'extract'],
+    ['read', 'search', 'google_ai_search', 'fetch_webpage', 'fetch', 'extract'],
+    ['read', ...WEB_TOOL_NAMES],
+  ]) {
+    let active = [...restored];
+    let changes = 0;
+    loaded.runtime.getActiveTools = () => [...active];
+    loaded.runtime.setActiveTools = names => { active = names; changes++; };
+    await handlers[0]({ type: 'session_start' }, context());
+    assert.deepEqual(active, [...new Set([...restored.map(canonicalWebToolName), ...WEB_TOOL_NAMES])]);
+    assert(active.every(name => !aliases.includes(name)), 'historical aliases are replaced with canonical selections');
+    const firstChanges = changes;
+    await handlers[0]({ type: 'session_start' }, context());
+    assert.equal(changes, firstChanges, 'canonical selections do not trigger redundant changes');
+  }
+});
+
 test('installed Pi loader exposes the continuation contract and rejects bad calls before browser work', {
   skip: !existsSync(sdk) && 'installed Pi SDK unavailable',
 }, async () => {
@@ -88,13 +135,14 @@ test('installed Pi loader exposes the continuation contract and rejects bad call
   const loaded = await loadExtensions([join(root, 'index.ts')], root);
   assert.deepEqual(loaded.errors, []);
   const tools = loaded.extensions[0].tools;
-  assert.deepEqual([...tools.keys()], ['search', 'fetch', 'extract']);
-  const search = tools.get('search').definition;
+  assertWebToolRegistration(tools);
+  const search = tools.get('google_ai_search').definition;
   assert.equal(search.parameters.additionalProperties, false);
   assert.equal(search.parameters.properties.ownerId, undefined);
   assert(search.parameters.properties.conversationId);
   assert(search.parameters.properties.closeConversation);
   assert.match(search.promptGuidelines.join(' '), /conversationId alone/);
+  assert.match(search.promptGuidelines.join(' '), /fetch_webpage or extract_webpage_snippets/);
   await assert.rejects(search.execute('synthetic-owner', {
     query: 'synthetic question', ownerId: 'model-injected-owner',
   }, undefined, undefined, {}), /SEARCH_OWNER_REQUIRED/);
@@ -102,7 +150,7 @@ test('installed Pi loader exposes the continuation contract and rejects bad call
     conversationId: handle, query: 'invalid mixed operation',
   }, undefined, undefined, context()), /SEARCH_INVALID_REQUEST/);
 
-  const extract = tools.get('extract').definition;
+  const extract = tools.get('extract_webpage_snippets').definition;
   assert.equal(extract.parameters.properties.contextChars.type, 'integer');
   assert.equal(extract.parameters.properties.contextChars.minimum, 0);
   assert.equal(extract.parameters.properties.maxMatches.maximum, 20);
@@ -115,6 +163,9 @@ test('installed Pi loader exposes the continuation contract and rejects bad call
       url: 'http://127.0.0.1:1/not-contacted', query: 'needle', ...invalid,
     }, undefined, value => progress.push(value), {}), /contextChars|maxMatches|combined output budget/);
   }
+  await assert.rejects(tools.get('fetch_webpage').definition.execute('synthetic-fetch', {
+    url: '',
+  }, undefined, undefined, {}), /url is required/);
   assert.equal(progress.length, 0, 'invalid extraction never starts progress or browser work');
 });
 
@@ -139,8 +190,8 @@ test('installed Pi loader packages the Opsec facade and carries trusted continua
     const loaded = await loadExtensions([join(directory, 'extension.mjs')], root);
     assert.deepEqual(loaded.errors, []);
     const tools = loaded.extensions[0].tools;
-    assert.deepEqual([...tools.keys()], ['search', 'fetch', 'extract']);
-    const search = tools.get('search').definition;
+    assertWebToolRegistration(tools);
+    const search = tools.get('google_ai_search').definition;
     assert.match(search.description, /operator-approved search service/);
     assert.match(search.promptGuidelines.join(' '), /conversationId alone/);
     assert.equal(search.parameters.properties.ownerId, undefined);
@@ -267,7 +318,8 @@ test('installed host Pi tool resumes and follows up in its retained localhost co
     const root = new URL('../', import.meta.url).pathname;
     const loaded = await loadExtensions([join(root, 'index.ts')], root);
     assert.deepEqual(loaded.errors, []);
-    tool = loaded.extensions[0].tools.get('search').definition;
+    tool = loaded.extensions[0].tools.get('google_ai_search').definition;
+    assertWebToolRegistration(loaded.extensions[0].tools);
     const initial = await tool.execute('synthetic-host-initial', { query: 'synthetic initial question' }, undefined, undefined, ctx);
     assert.equal(initial.details.status, 'pending');
     handle = initial.details.conversationId;

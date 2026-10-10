@@ -957,7 +957,7 @@ async function runAimodeQueryAttempt(options: AimodeOptions, useTemporarySession
 }
 
 // ---------------------------------------------------------------------------
-// Page fetch engine (for the `fetch` and `extract` tools)
+// Page fetch engine (for the `fetch_webpage` and `extract_webpage_snippets` tools)
 // ---------------------------------------------------------------------------
 
 export interface FetchPageOptions {
