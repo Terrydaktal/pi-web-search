@@ -26,9 +26,9 @@
  *       --max <n>             Max matches (default 5)
  */
 
-import { runAimodeQuery, fetchPageHtml } from "../lib/aimode.ts";
-import { extractMainContent, extractWindows, validateExtractLimits } from "../lib/webpage.ts";
-import { canonicalWebToolName, validateSearchRequest } from "../lib/tool-contract.ts";
+import { runAimodeQuery, fetchPageHtml } from "../web-search/aimode.ts";
+import { extractMainContent, extractWindows, validateExtractLimits } from "../web-search/webpage.ts";
+import { canonicalWebToolName, validateSearchRequest } from "../web-search/tool-contract.ts";
 import { randomUUID } from "node:crypto";
 
 function printUsage() {

@@ -13,3 +13,7 @@ private/
 artifacts/
 captures/
 browser-profile/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { extractMainContent, extractWindows, validateExtractLimits, EXTRACT_MAX_OUTPUT_CHARS } from '../lib/webpage.ts';
+import { extractMainContent, extractWindows, validateExtractLimits, EXTRACT_MAX_OUTPUT_CHARS } from '../web-search/webpage.ts';
 
 test('a small activity widget cannot replace the substantive sections of a landing page', () => {
   const activity = Array.from({ length: 10 }, (_, i) =>

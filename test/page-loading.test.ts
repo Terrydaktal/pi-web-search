@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { before, after, test } from 'node:test';
 import CDP from 'chrome-remote-interface';
-import { fetchPageHtml, runAimodeQuery, disposeAimodeConversations } from '../lib/aimode.ts';
+import { fetchPageHtml, runAimodeQuery, disposeAimodeConversations } from '../web-search/aimode.ts';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const chromePath = process.env.CHROME_TEST_BINARY || '/usr/bin/google-chrome-stable';
@@ -389,17 +389,17 @@ browserTest('all three registered tools work through the installed Pi extension 
   Object.assign(process.env, { CHROME_REMOTE_DEBUGGING_PORT: String(port), AI_MODE_URL: `${origin}/ai`, AI_MODE_SKIP_LOGIN_CHECK: '1', AI_MODE_INCLUDE_SOURCES: '0' });
   try {
     const { loadExtensions } = await import(pathToFileURL(join(sdk, 'dist/core/extensions/loader.js')).href);
-    const loaded = await loadExtensions([join(root, 'index.ts')], root);
+    const loaded = await loadExtensions([join(root, 'web-search/index.ts')], root);
     assert.deepEqual(loaded.errors, []);
     const tools = loaded.extensions[0].tools;
-    assert.deepEqual([...tools.keys()], ['search', 'fetch', 'extract']);
+    assert.deepEqual([...tools.keys()], ['google_ai_search', 'fetch_webpage', 'extract_webpage_snippets']);
     for (const [name, params] of [
-      ['search', { query: 'extension' }], ['fetch', { url: `${origin}/page` }],
-      ['extract', { url: `${origin}/page`, query: 'needleword' }],
+      ['google_ai_search', { query: 'extension' }], ['fetch_webpage', { url: `${origin}/page` }],
+      ['extract_webpage_snippets', { url: `${origin}/page`, query: 'needleword' }],
     ] as const) {
       const result = await tools.get(name).definition.execute(`fixture-${name}`, params, undefined, undefined, { sessionManager: { getSessionId: () => 'browser-loader-fixture', getSessionFile: () => '/fixture/session.jsonl' } });
       const text = result.content.map((part: any) => part.text || '').join('\n');
-      assert.match(text, name === 'search' ? /Completed extension search fixture/ : /needleword/);
+      assert.match(text, name === 'google_ai_search' ? /Completed extension search fixture/ : /needleword/);
     }
   } finally {
     for (const name of names) if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name];

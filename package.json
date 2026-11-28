@@ -1,9 +1,13 @@
 {
-  "name": "pi-search-tool",
+  "name": "pi-web-search",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
-  "description": "Pi extension exposing Google AI search, webpage fetching and snippet extraction via the chromium-chatbot browser profile",
+  "description": "Pi web retrieval and Google AI Mode tools",
+  "exports": {
+    ".": "./index.ts",
+    "./web-search": "./web-search/index.ts"
+  },
   "pi": {
     "extensions": [
       "./index.ts"
