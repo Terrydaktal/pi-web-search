@@ -14,6 +14,7 @@ import { fetchPageHtml, runAimodeQuery, disposeAimodeConversations } from '../we
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const chromePath = process.env.CHROME_TEST_BINARY || '/usr/bin/google-chrome-stable';
 const available = existsSync(chromePath);
+const headless = process.env.CHROME_TEST_HEADLESS === '1' || (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY);
 const counts = new Map<string, number>();
 const timers = new Set<ReturnType<typeof setTimeout>>();
 let dir: string;
@@ -148,9 +149,9 @@ before(async () => {
   const profile = join(dir, 'profile');
   const logFd = openSync(join(dir, 'chrome.log'), 'wx', 0o600);
   chrome = spawn(chromePath, [
-    ...(!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY ? ['--headless=new'] : []),
+    ...(headless ? ['--headless=new'] : ['--window-size=720,540']),
     `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
-    '--start-minimized', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank',
+    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank',
   ], { detached: true, stdio: ['ignore', 'ignore', logFd] });
   closeSync(logFd);
   let startupError: Error | undefined;
