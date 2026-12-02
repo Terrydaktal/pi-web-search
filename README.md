@@ -1,16 +1,9 @@
-# pi-search-tool
+# pi-web-search
 
-A [Pi](https://github.com/badgoodcompany/pi) extension exposing three web
-tools backed by a Chrome/Chromium instance on the remote debugging port:
+Pi extension for Google AI Mode search, webpage fetching, and keyword
+snippet extraction from rendered pages.
 
-- **`google_ai_search`** — send a query to **Google AI mode** (Google Search AI) and
-  get the synthesized answer plus a `### Sources` section.
-- **`fetch_webpage`** — load a URL and return its main content as clean Markdown
-  (JS-rendered pages handled, nav/footer/media stripped).
-- **`extract_webpage_snippets`** — load a URL and return short context windows
-  around each occurrence of a keyword/phrase (grep `-C` style).
-
-The intended loop: `google_ai_search` produces an answer and source URLs; the
+The intended web loop: `google_ai_search` produces an answer and source URLs; the
 model then uses `fetch_webpage` for the full text or `extract_webpage_snippets`
 for a specific passage.
 
@@ -22,45 +15,30 @@ display backend and feature flags. For example, `google-chrome-stable` reads
 `~/.config/chrome-flags.conf`, so a configured X11/Xwayland backend is respected
 even when the desktop session uses Wayland.
 
-Browser launching and process ownership are imported from
-`chatbot/lib/browser-launcher.js`, through the local dependency
-`file:../chatbot`; they are not copied into this extension. The shared
-launcher stops Chrome and its helpers on startup timeout, cancellation or caller
-termination, including SIGKILL before startup completes. Ready persistent
-browsers remain available across Pi sessions. Startup stderr is retained in
-`<user-data-dir>/chatbot-launch.log`, capped at 64 KiB, without accumulating
-temporary log directories. Run `/reload` in an existing Pi session after updating
-the extension or shared launcher. The extension still owns its page and AI
-interaction modules.
+Browser launch and process ownership use the local helpers in `web-search/browser/`.
+The launcher stops Chrome and its helpers on failed startup; ready browsers
+remain available between Pi sessions. Startup stderr is capped in
+`<user-data-dir>/chatbot-launch.log`. No sibling checkout is required.
 
 All three tools allow normal page resources, including JavaScript, stylesheets,
 images, fonts and third-party API requests. Content is simplified only when
 converting the rendered page to Markdown.
 
-## Repository structure
+## Repository Structure
 
 ```text
-searchtool/
-├── index.ts                 Canonical web tools
-├── bin/ai-mode-search.ts    Standalone command-line entry point
-├── lib/
-│   ├── aimode.ts            CDP operations and owned Google conversations
-│   ├── page-loading.ts      Page settling and distinct response-turn checks
-│   ├── markdown.ts          Answer formatting and citation conversion
-│   ├── webpage.ts           Main-content and bounded keyword extraction
-│   ├── tool-contract.ts     Input validation and trusted Pi session ownership
-│   └── output-files.ts      Private full-output files for truncated displays
-├── test/                   Synthetic regression tests and requirement map
-├── docs/                   Reconstructed-history provenance and source hashes
-└── package.json            Dependencies and Pi extension registration
+index.ts              Standalone Pi entrypoint
+web-search/           CDP engine, extraction, and response rendering
+  browser/            Browser launcher and process guard
+bin/ai-mode-search.ts  Standalone CLI
+test/                 Browser, CLI, and Pi integration fixtures
+docs/                 Reconstructed source provenance and split history
 ```
 
 The CLI and Pi adapter call the same browser engine. `google_ai_search` returns
 answer Markdown and source URLs; `fetch_webpage` returns a source page's main
 Markdown content; `extract_webpage_snippets` returns keyword windows with offsets.
-Long Pi results include a path to their full text. The Opsec VM relay and
-deployment live in the separate Opsec repository; browser launching remains a
-dependency of the chatbot project.
+Long Pi results include a path to their full text. The Opsec VM relay and deployment remain in the separate Opsec repository.
 
 The first two commits reconstruct the engine and Pi integration from one
 verified 13 September 2026 runtime archive. The next commit records the later
@@ -201,30 +179,16 @@ visit destination sites directly and do not require a Google sign-in.
 
 ## Install for Pi
 
-Use a Node version that supports direct TypeScript execution (validated with
-Node 26.4.0). Dependency installation requires the existing chatbot project at
-`../chatbot`, because `package.json` imports its shared browser launcher.
-Run `npm ci` in this directory, then link the package into Pi's extensions directory:
+Use Node with built-in TypeScript stripping. Run `npm ci`, then link the checkout
+into Pi's extensions directory:
 
-```bash
-ln -s /home/lewis/Dev/searchtool ~/.pi/agent/extensions/searchtool
+```sh
+mkdir -p "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/extensions"
+ln -s "$PWD" "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/extensions/pi-web-search"
 ```
 
-If your pi instance uses a redirected agent dir (`PI_CODING_AGENT_DIR`),
-link it there instead, or add the path to that dir's `settings.json`:
-
-```json
-{ "extensions": ["/home/lewis/Dev/searchtool"] }
-```
-
-Then start Pi (or `/reload` in an existing session). The extension enables
-the `google_ai_search`, `fetch_webpage`, and `extract_webpage_snippets` tools for
-every session automatically; they appear in the system prompt's `Available tools` section and are
-callable by the model. Restored active selections using `search`, `fetch` or
-`extract` are mapped to the canonical names without rewriting saved chats. The
-old names are kept only in the internal name mapping, so they do not appear as
-separate tools in `/tools`. New model calls use the canonical names. The CLI
-still accepts these older subcommand names.
+Reload Pi after installing. The extension registers only `google_ai_search`,
+`fetch_webpage`, and `extract_webpage_snippets`. Run `npm test` to verify it.
 
 ## Standalone CLI
 
@@ -277,11 +241,14 @@ Environment variables (all optional):
 
 ## Validation
 
-Run `node --test test/*.test.ts` for startup, browser conversation, extraction,
-ownership, CLI and secure-output regression tests. Browser cases require an
+Run `node --test test/*.test.ts test/*.test.mjs` for startup, browser
+conversation, extraction, ownership, CLI, secure-output, bundle and session
+transcript search regression tests. Browser cases require an
 installed Chrome/Chromium binary (`CHROME_TEST_BINARY` overrides the default).
 Browser integration tests use an isolated Chrome profile and local fixture pages;
 they close the browser they create and do not use Google or your signed-in profile.
+On a desktop the page-loading tests use a small 720x540 Chrome window. Without
+a display, or with `CHROME_TEST_HEADLESS=1`, they run without a visible window.
 The Pi loader checks use `PI_TEST_SDK` or the local pinned Pi 0.84.2 SDK.
 The Opsec packaging check uses `OPSEC_SEARCH_GUEST` or the local Opsec guest
 source. Tests requiring an unavailable browser, SDK or Opsec source report a skip.

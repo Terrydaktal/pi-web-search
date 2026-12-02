@@ -17,7 +17,9 @@
     "chrome-remote-interface": "^0.33.0",
     "turndown": "^7.2.0",
     "@mozilla/readability": "^0.5.0",
-    "jsdom": "^24.0.0",
-    "chatbot": "file:../chatbot"
+    "jsdom": "^24.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts"
   }
 }

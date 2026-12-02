@@ -9,7 +9,7 @@
  * A missing/expired handle never silently starts a new conversation.
  */
 
-import { launchBrowserDetached, resolveChromePath } from 'chatbot/lib/browser-launcher.js';
+import { launchBrowserDetached, resolveChromePath } from './browser/browser-launcher.cjs';
 import CDP from 'chrome-remote-interface';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
